@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REMOTE_URL="${1:-}"
+BRANCH="${2:-main}"
+
+if [ -z "$REMOTE_URL" ]; then
+  echo "Usage: ./git_push_pipeline.sh <git-remote-url> [branch]"
+  exit 1
+fi
+
+echo "[1/5] Scanning workspace for accidental secret leaks..."
+if grep -rnE "(AKIA[0-9A-Z]{16}|ghp_[0-9A-Za-z]{36}|-----BEGIN (RSA|EC|OPENSSH) PRIVATE KEY-----)" . --exclude-dir=.git --exclude="*.sh"; then
+  echo "ABORTED: Secret pattern matched. Redact before pushing."
+  exit 1
+fi
+
+echo "[2/5] Running pytest verification suite..."
+pytest -v test_apesl_v22.py
+
+echo "[3/5] Generating SHA-256 build manifest..."
+sha256sum apesl_v22_interlaced.py test_apesl_v22.py environment.yml Dockerfile > BUILD_SHA256.txt
+
+echo "[4/5] Initializing Git repository and staging clean artifacts..."
+if [ ! -d ".git" ]; then
+  git init -b "$BRANCH"
+fi
+git add .gitignore .dockerignore .env.example README.md environment.yml Dockerfile docker-compose.yml apesl_v22_interlaced.py test_apesl_v22.py git_push_pipeline.sh .github/workflows/apesl-ci.yml
+git commit -m "feat(apesl-prod): full-stack PEACLS engine, inverse recursion, OLS regression & Micromamba VM" || echo "No new changes to commit."
+
+echo "[5/5] Pushing to remote ($REMOTE_URL -> $BRANCH)..."
+git remote remove origin 2>/dev/null || true
+git remote add origin "$REMOTE_URL"
+git push -u origin "$BRANCH"
+echo "GitReady push complete."
