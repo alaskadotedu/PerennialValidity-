@@ -1,0 +1,26 @@
+name: APESL Production CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  verify-and-package:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mamba-org/setup-micromamba@v1
+        with:
+          environment-file: environment.yml
+          environment-name: apesl-prod
+      - name: Run Verification Suite
+        run: pytest -v test_apesl_v22.py
+      - name: Verify CLI Snapshot & Checksum
+        run: |
+          python apesl_v22_interlaced.py --cli > snapshot.json
+          sha256sum apesl_v22_interlaced.py snapshot.json > BUILD_SHA256.txt
